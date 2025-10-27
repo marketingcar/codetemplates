@@ -121,6 +121,60 @@ Runs post-build tasks after the main build process.
   - Static page generation
   - Blog page generation
 
+### Cloudflare Worker (`REMOVETHIS.github/worker/worker.js`)
+This repository includes a small Cloudflare Worker script located at `REMOVETHIS.github/worker/worker.js`.
+It is intended to be deployed on the Cloudflare Workers (Free tier is sufficient) and acts as a simple relay:
+
+- Receives POST webhooks (expects Ghost publish-style payloads)
+- Forwards a repository dispatch to GitHub using a repository_dispatch event
+
+What it does
+- Accepts POST requests only. Other methods return 405.
+- Parses the incoming JSON body (Ghost webhook payload) and forwards a `repository_dispatch` to the configured GitHub repository using the bound `GITHUB_TOKEN`.
+- Logs limited payload snippets for debugging.
+
+Required configuration / secrets
+- `GITHUB_TOKEN` (Cloudflare Worker secret) — a GitHub Personal Access Token with minimal permissions to trigger `repository_dispatch` on the target repo. For private repos this typically requires the `repo` scope; for public repos `public_repo` may be sufficient. Create this as a Worker secret and do NOT hard-code it in the script.
+
+Optional Cloudflare settings (placeholders)
+- `CF_ACCOUNT_ID` = "your-cloudflare-account-id"  # used in `wrangler.toml` or dashboard
+- `CF_ZONE_ID` = "your-zone-id"                 # if you route by zone
+- `WORKER_NAME` = "oasis-ghost-relay"           # name to give the worker
+- `WORKER_ROUTE` = "https://your-site.example/_ghost/webhooks/*"  # route to bind the worker to (example)
+
+Deployment notes
+- You can deploy the worker via the Cloudflare dashboard (drag-and-drop or paste the script) and set the `GITHUB_TOKEN` as a secret binding.
+- Or use Wrangler (recommended for reproducible deploys). Example `wrangler.toml` (replace placeholders):
+
+```toml
+name = "WORKER_NAME"
+main = "REMOVETHIS.github/worker/worker.js"
+account_id = "CF_ACCOUNT_ID"
+workers_dev = false
+compatibility_date = "2025-10-27"
+
+[env.production]
+route = "WORKER_ROUTE"
+zone_id = "CF_ZONE_ID"
+
+[vars]
+# Other bindings if needed
+```
+
+Use Wrangler to publish (example):
+
+```bash
+# login once
+wrangler login
+# publish to the `production` route configured above
+wrangler publish --env production
+```
+
+Security and best practices
+- Store `GITHUB_TOKEN` as a Worker secret (via `wrangler secret put GITHUB_TOKEN` or Cloudflare dashboard). Do not check tokens into source control.
+- Limit the token scopes to the minimum necessary for dispatching events.
+- Consider IP / origin checks or a shared secret if the webhook source is not trusted.
+
 ## 🚀 GitHub Actions Workflow
 
 The repository includes a GitHub Actions workflow that:
